@@ -1,0 +1,12 @@
+{
+  "name": "dinocaca",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "pwa": "node tools/build-pwa.mjs",
+    "publicar": "npm test && npm run pwa && git add -A && git commit -m 'Atualiza o jogo' && git push"
+  }
+}
