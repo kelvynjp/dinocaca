@@ -12,6 +12,10 @@ export class Darts {
     this.scene = scene; this.world = world; this.effects = effects;
     this.live = []; this.pool = [];
     this.geo = new THREE.ConeGeometry(0.075, 0.6, 5).rotateX(Math.PI / 2);
+    const first = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial()); // na cena desde o início, para o shader ficar pronto
+    first.position.y = -60;
+    scene.add(first);
+    this.pool.push(first);
     this.tmp = new THREE.Vector3(); this.want = new THREE.Vector3();
   }
 

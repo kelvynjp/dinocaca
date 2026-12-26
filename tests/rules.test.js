@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DINOS, WEAPONS, STAGES } from '../js/config.js';
 import * as R from '../js/rules.js';
 import * as T from '../js/terrain.js';
-import { MUD, QUAKE } from '../js/config.js';
+import { DAY_SECONDS, MUD, QUAKE } from '../js/config.js';
 import { parseSave, defaults } from '../js/save.js';
 
 const dino = (id) => DINOS.find((d) => d.id === id);
@@ -217,5 +217,5 @@ test('fenda: abre, dá para sair de qualquer ponto e o terreno volta ao normal',
   T.setFissure(null);
   assert.equal(T.fissureAt(mid.x, mid.z), 0);
   assert.equal(T.heightAt(0, 0), before);
-  assert.ok(QUAKE.start[1] + QUAKE.seconds <= 300, 'cabe na partida');
+  assert.ok(QUAKE.start[1] + QUAKE.seconds <= DAY_SECONDS, 'termina antes de escurecer');
 });

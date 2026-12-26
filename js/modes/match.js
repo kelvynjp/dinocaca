@@ -37,6 +37,7 @@ export class Match {
 
   setQuality(q) {
     this.weather.quality = q.rain;
+    this.weather.sky.every = q.shadowEvery ?? 1;
     this.weather.sky.setShadows(q.shadow);
     this.world.setGrass(q.grass);
   }
@@ -118,6 +119,8 @@ export class Match {
   }
 
   updateCamera(dt, { dist, height, shoulder = 0 }) {
+    this.quake.draw();
+    this.weather.sky.frame();
     const p = this.player.pos;
     this.camDist = this.camDist === null ? dist : this.camDist + (dist - this.camDist) * Math.min(1, dt * 2);
     const s = Math.sin(this.camYaw), c = Math.cos(this.camYaw), cp = Math.cos(this.camPitch);

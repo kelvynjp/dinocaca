@@ -77,4 +77,6 @@ export class Lens {
   }
 
   reset() { this.wet = 0; }
+
+  prepare(renderer) { return renderer.compileAsync(this.scene, this.camera); }
 }

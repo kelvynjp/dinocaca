@@ -1,5 +1,6 @@
 // Céu, luz, chuva e raios. `progress` vai de 0 (início) a 1 (fim da partida).
 import * as THREE from '../vendor/three.module.js';
+import { DAY_SECONDS, MATCH_SECONDS } from './config.js';
 import { lerp, clamp } from './rules.js';
 import { Sky } from './sky.js';
 import { Rain } from './rain.js';
@@ -36,7 +37,7 @@ export class Weather {
 
   set(progress) {
     this.progress = progress;
-    this.night = clamp((progress - 0.25) / 0.5, 0, 1);
+    this.night = clamp((progress - DAY_SECONDS / MATCH_SECONDS) / 0.5, 0, 1);
     this.rain = clamp(Math.max(this.climate.rain, (progress - 0.35) / 0.45), 0, 1);
     this.storm = clamp((progress - 0.5) / 0.35, 0, 1);
     this.wind = lerp(0.25, 1.3, this.rain);

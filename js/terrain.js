@@ -59,8 +59,10 @@ export function fissureAt(x, z) {
   let deep = 0;
   for (let i = 0; i < nodes.length - 1; i++) {
     const a = nodes[i], b = nodes[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
-    const w = lerp(a.w, b.w, t) * open, d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
-    if (d < w) deep = Math.max(deep, QUAKE.depth * open * Math.min(1, w / (QUAKE.width * 0.6 * open)) * smooth(1, 0.25, d / w));
+    const w = lerp(a.w, b.w, t) * open, ox = x - a.x - dx * t, oz = z - a.z - dz * t, d2 = ox * ox + oz * oz;
+    if (d2 >= w * w) continue;
+    const d = Math.sqrt(d2);
+    deep = Math.max(deep, QUAKE.depth * open * Math.min(1, w / (QUAKE.width * 0.6 * open)) * smooth(1, 0.25, d / w));
   }
   return deep;
 }

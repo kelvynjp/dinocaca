@@ -1,5 +1,5 @@
 // Gerado por tools/build-pwa.mjs. Não edite à mão.
-const PREFIX = 'dinocaca-', CACHE = PREFIX + 'c832ca2ec0db';
+const PREFIX = 'dinocaca-', CACHE = PREFIX + 'e5c287d475c9';
 const FILES = [
   "css/style.css",
   "icons/icon-180.png",

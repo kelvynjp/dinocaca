@@ -25,6 +25,7 @@ function fieldTex() {
   return field;
 }
 const FIELD_GLSL = `uniform sampler2D uField; vec4 fieldAt(vec2 p) { return texture2D(uField, p / ${FIELD.toFixed(1)} + 0.5); }
+  #ifdef CRACK
   uniform vec3 uCrack[${QUAKE.nodes}]; uniform float uOpen;
   float crackGap(vec2 p) { // distância até a borda da fenda; negativa dentro
     float m = 1e3;
@@ -33,7 +34,8 @@ const FIELD_GLSL = `uniform sampler2D uField; vec4 fieldAt(vec2 p) { return text
       m = min(m, distance(p, a + d * t) - mix(uCrack[i].z, uCrack[i + 1].z, t) * uOpen);
     }
     return m;
-  }`;
+  }
+  #endif`;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -56,9 +58,9 @@ export function merge(list) {
 }
 
 const PALM_TOP = [1.25, 7.9];
-function trunkGeometry() {
+function trunkGeometry(rows = 14, sides = 9) {
   const curve = new THREE.CatmullRomCurve3([[0, -0.3], [0.12, 2], [0.5, 5], PALM_TOP].map(([x, y]) => new THREE.Vector3(x, y, 0)));
-  const g = new THREE.TubeGeometry(curve, 14, 1, 9), p = g.attributes.position, uv = g.attributes.uv, c = new THREE.Vector3();
+  const g = new THREE.TubeGeometry(curve, rows, 1, sides), p = g.attributes.position, uv = g.attributes.uv, c = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     const t = uv.getX(i), r = 0.17 + 0.16 * Math.pow(1 - t, 3) + 0.05 * Math.pow(t, 8);
     curve.getPointAt(Math.min(1, t), c);
@@ -69,8 +71,8 @@ function trunkGeometry() {
 }
 
 /** Folha curva em "V"; as normais apontam para cima e para fora para a luz ficar macia. */
-function frond(len, width, lift, droop, yaw, x = 0, y = 0) {
-  const g = new THREE.PlaneGeometry(1, 1, 2, 6), p = g.attributes.position, n = g.attributes.normal;
+function frond(len, width, lift, droop, yaw, x = 0, y = 0, rows = 6) {
+  const g = new THREE.PlaneGeometry(1, 1, 2, rows), p = g.attributes.position, n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const d = p.getY(i) + 0.5, side = p.getX(i) * 2;
     p.setXYZ(i, side * width * 0.5, lift * d - droop * d * d - Math.abs(side) * width * 0.16, d * len * (1 - 0.12 * droop * d / len));
@@ -80,13 +82,14 @@ function frond(len, width, lift, droop, yaw, x = 0, y = 0) {
   return g;
 }
 
-function crownGeometry() {
+/** Copa em duas versões com as mesmas folhas: a de perto e a de longe, com metade dos triângulos. */
+function crownGeometries() {
   const list = [];
   for (let i = 0; i < 17; i++) {
     const low = i % 3; // três camadas: jovens em pé, maduras abertas, velhas caídas
-    list.push(frond(rand(3.4, 4.3), 1.5, [2.6, 1.5, 0.3][low], [2.6, 3, 3.3][low], (i / 17) * 6.283 * 2.02 + rand(-0.2, 0.2), PALM_TOP[0], PALM_TOP[1] - 0.05));
+    list.push([rand(3.4, 4.3), 1.5, [2.6, 1.5, 0.3][low], [2.6, 3, 3.3][low], (i / 17) * 6.283 * 2.02 + rand(-0.2, 0.2), PALM_TOP[0], PALM_TOP[1] - 0.05]);
   }
-  return merge(list);
+  return [6, 3].map((rows) => merge(list.map((f) => frond(...f, rows))));
 }
 
 function bushGeometry() {
@@ -128,6 +131,7 @@ export class World {
     this.group = new THREE.Group();
     setFissure(null); // terreno inteiro de novo
     this.solids = []; // {x, z, r}
+    this.sectors = []; // grupos de palmeiras que trocam de versão com a distância
     this.plants = []; // tudo o que a fenda pode engolir
     this.bushes = [];
     this.uniforms = { uTime: { value: 0 }, uWind: { value: 0.3 }, uNear: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uTall: { value: 1 }, uHalf: { value: new THREE.Vector2(1, 1) }, uOpen: { value: 0 }, uCrack: { value: Array.from({ length: QUAKE.nodes }, () => new THREE.Vector3()) } };
@@ -166,9 +170,11 @@ export class World {
         // Encosta: rocha e terra aparecem onde a grama não segura
         vec3 r1 = texture2D(uRock, vMapUv * 0.9).rgb * vec3(0.95, 0.82, 0.68);
         ground = mix(ground, mix(r1, d1, 0.35), smoothstep(0.25, 0.75, land.a + (0.3 - g2.g) * 0.8));
+        #ifdef CRACK
         float gap = crackGap(spot);
         if (gap < -0.12) discard; // aqui quem aparece são as paredes da fenda
         ground = mix(ground, d1 * 0.8, smoothstep(1.7, 0.4, gap + g2.g * 2.0)); // terra revirada na borda
+        #endif
         // Lama: borda de terra úmida e, no meio, barro líquido
         float wetRim = smoothstep(0.02, 0.4, land.b + (d1.g - 0.12) * 0.5), mud = smoothstep(0.42, 0.72, land.b + (d1.g - 0.12) * 0.6);
         ground = mix(ground, d1 * vec3(0.42, 0.36, 0.3), wetRim);
@@ -211,8 +217,7 @@ export class World {
     return m;
   }
 
-  #scatter(parts, count, { min, max, gap, r0 = 0, r1 = WORLD_RADIUS, solid = 0, clear = this.clearing, shadow = true, sink = 0.08, tilt = 0 }) {
-    const meshes = parts.map(([geo, mat]) => new THREE.InstancedMesh(geo, mat, count));
+  #scatter(parts, count, { min, max, gap, r0 = 0, r1 = WORLD_RADIUS, solid = 0, clear = this.clearing, shadow = true, sink = 0.08, tilt = 0, sector = 64 }) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
     const placed = [];
     let tries = 0;
@@ -227,15 +232,27 @@ export class World {
       const k = rand(min, max);
       m.compose(v.set(x, heightAt(x, z) - (sink + Math.min(steep, 0.7) * 0.4) * k, z), q.setFromEuler(e.set(rand(-tilt, tilt), Math.random() * 6.283, rand(-tilt, tilt))), s.set(k, k * rand(0.9, 1.1), k));
       c.setHSL(0.17 + Math.random() * 0.1, 0.22, rand(0.72, 0.95));
-      for (const mesh of meshes) { mesh.setMatrixAt(placed.length, m); mesh.setColorAt(placed.length, c); }
-      placed.push({ x, z, r: solid * k, k, meshes, i: placed.length, tall: parts.length > 1 });
+      placed.push({ x, z, r: solid * k, k, tall: parts.length > 1, y: v.y, m: m.clone(), c: c.clone() });
     }
-    for (const mesh of meshes) {
-      mesh.count = placed.length;
-      mesh.frustumCulled = false;
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
+    // Um grupo por setor do mapa: o que está fora da tela (ou longe da sombra) nem é enviado à placa de vídeo.
+    const cells = new Map();
+    for (const o of placed) { const key = `${Math.floor(o.x / sector)},${Math.floor(o.z / sector)}`; if (!cells.has(key)) cells.set(key, []); cells.get(key).push(o); }
+    const tall = Math.max(...parts.map(([geo]) => { geo.computeBoundingSphere(); return geo.boundingSphere.center.length() + geo.boundingSphere.radius; }));
+    for (const list of cells.values()) {
+      const sphere = new THREE.Sphere().setFromPoints(list.map((o) => new THREE.Vector3(o.x, o.y, o.z)));
+      sphere.radius += tall * max + 2; // folga para o vento e para quem tomba
+      const build = (geo, mat, twin) => {
+        const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+        if (twin) { mesh.instanceMatrix = twin.instanceMatrix; mesh.instanceColor = twin.instanceColor; } else list.forEach((o, i) => { mesh.setMatrixAt(i, o.m); mesh.setColorAt(i, o.c); });
+        mesh.boundingSphere = sphere;
+        mesh.castShadow = shadow && !twin;
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+        return mesh;
+      };
+      const meshes = parts.map(([geo, mat]) => build(geo, mat)), far = parts.map(([, mat, low], i) => low && build(low, mat, meshes[i])).filter(Boolean);
+      if (far.length) this.sectors.push({ sphere, near: meshes, far });
+      list.forEach((o, i) => { o.meshes = meshes; o.i = i; delete o.m; delete o.c; });
     }
     if (solid) this.solids.push(...placed);
     this.plants.push(...placed);
@@ -246,10 +263,10 @@ export class World {
     const leaf = { side: THREE.DoubleSide, alphaTest: 0.42 };
     const bark = this.#plantMaterial({ map: T.barkTex() }, 0.0032);
     const crown = this.#plantMaterial({ ...leaf, map: T.frondTex() }, 0.0032);
-    const trunk = trunkGeometry(), top = crownGeometry();
-    this.#scatter([[trunk, bark], [top, crown]], 150, { min: 0.8, max: 1.4, gap: 5.8, solid: 0.36, tilt: 0.05 });
+    const trunk = trunkGeometry(), trunkLow = trunkGeometry(7, 6), [top, topLow] = crownGeometries();
+    this.#scatter([[trunk, bark, trunkLow], [top, crown, topLow]], 150, { sector: 40, min: 0.8, max: 1.4, gap: 5.8, solid: 0.36, tilt: 0.05 });
     // Parede de mata no limite: nunca chega perto, então não projeta sombra.
-    this.#scatter([[trunk.clone(), bark], [top.clone(), crown]], 130, { min: 1, max: 1.7, r0: WORLD_RADIUS + 1, r1: WORLD_RADIUS + 20, shadow: false, tilt: 0.08 });
+    this.#scatter([[trunk, bark, trunkLow], [top, crown, topLow]], 130, { sector: 56, min: 1, max: 1.7, r0: WORLD_RADIUS + 1, r1: WORLD_RADIUS + 20, shadow: false, tilt: 0.08 });
     const rock = new THREE.MeshStandardMaterial({ map: T.rockTex(), normalMap: T.rockNormal(), roughness: 0.95 });
     for (let i = 0; i < 3; i++) this.#scatter([[rockGeometry(), rock]], 12, { min: 0.6, max: 1.9, gap: 7, solid: 1.02, sink: 0.12, tilt: 0.25 });
     this.rock = rock;
@@ -285,7 +302,9 @@ export class World {
         transformed.xz *= 0.6 + size * 0.5;
         float sway = position.y * position.y * uWind * 0.16;
         transformed.x += sin(uTime * 2.2 + w.x * 0.5 + w.y * 0.3) * sway; transformed.z += cos(uTime * 1.8 + w.y * 0.6) * sway;
+        #ifdef CRACK
         transformed *= step(0.35, crackGap(w)); // a fenda engole o tufo inteiro
+        #endif
         transformed += vec3(w.x, land.r - 0.02, w.y);
         vTint = mix(vec3(0.055, 0.075, 0.022), mix(vec3(0.17, 0.215, 0.06), vec3(0.27, 0.25, 0.10), aSeed.w * aSeed.w), position.y);`);
       s.fragmentShader = 'varying vec3 vTint;\n' + s.fragmentShader
@@ -300,6 +319,9 @@ export class World {
 
   /** Uma planta ou pedra caiu na fenda: deixa de bloquear e de esconder. */
   uproot(p) { this.solids = this.solids.filter((o) => o !== p); this.bushes = this.bushes.filter((o) => o !== p); }
+
+  /** Só as partidas com terremoto pagam pelo cálculo da fenda no chão e na grama. */
+  prepareCrack() { for (const m of [this.ground, this.grass.material]) { m.defines = { ...m.defines, CRACK: 1 }; m.needsUpdate = true; } }
 
   setCrack(nodes, open) { this.uniforms.uOpen.value = open; nodes.forEach((n, i) => this.uniforms.uCrack.value[i].set(n.x, n.z, n.w)); }
 
@@ -356,6 +378,11 @@ export class World {
 
   /** near: distância da câmera ao jogador; o que estiver antes disso fica translúcido. */
   update(dt, wind, center, near = 0, wet = 0, viewerHeight = 2) {
+    for (const s of this.sectors) { // a versão simples entra a 45 m da borda do setor, onde a diferença não aparece
+      const far = Math.hypot(s.sphere.center.x - center.x, s.sphere.center.z - center.z) - s.sphere.radius > 45 - 12;
+      for (const m of s.near) m.visible = !far;
+      for (const m of s.far) m.visible = far;
+    }
     const u = this.uniforms;
     u.uTime.value += dt;
     u.uWind.value = wind;

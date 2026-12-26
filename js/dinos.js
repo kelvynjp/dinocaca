@@ -7,11 +7,17 @@ import { lerp, smooth, addBlob, finish } from './rig.js';
 const models = new Map();
 
 /** Baixa os modelos; precisa terminar antes de buildDino. */
-export const loadDinos = (ids) => Promise.all(ids.filter((id) => !models.has(id)).map(async (id) => {
+const pending = new Map();
+async function load(id) {
   const res = await fetch(new URL(`./dinos/${id}.bin`, import.meta.url));
   if (!res.ok) throw new Error(`modelo ${id}: ${res.status}`);
   models.set(id, parse(await res.arrayBuffer()));
+}
+export const loadDinos = (ids) => Promise.all(ids.filter((id) => !models.has(id)).map((id) => {
+  if (!pending.has(id)) pending.set(id, load(id).finally(() => pending.delete(id))); // se falhar, dá para tentar de novo
+  return pending.get(id);
 }));
+export const hasDino = (id) => models.has(id);
 
 function parse(buf) {
   const size = new DataView(buf).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size)));
@@ -29,6 +35,7 @@ function parse(buf) {
     g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...lo.map((v, a) => v + ext[a] / 2)), Math.hypot(...ext) * 0.62 + 0.25); // com folga para a animação
     g.userData.shared = true; // usada por todos os indivíduos da espécie
     return g;
   });
@@ -81,7 +88,7 @@ function assemble(spec, mat) {
     const m = new THREE.SkinnedMesh(g, mat);
     m.bind(skeleton, m.matrixWorld);
     m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false;
+    m.boundingSphere = g.boundingSphere;
     mesh.addLevel(m, i * (6 + spec.size * 3.5), 0.1);
   });
   const legs = spec.quad

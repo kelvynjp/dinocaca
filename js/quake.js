@@ -32,6 +32,8 @@ export class Quake {
     this.open = 0;
     this.clock = 0;
     this.nextSnap = 0;
+    // Tudo já nasce na cena, escondido, para os shaders ficarem prontos na tela de carregamento
+    if (this.at < Infinity) { world.prepareCrack(); this.#prepare(); }
   }
 
   get active() { return this.t >= 0 && this.t < QUAKE.seconds; }
@@ -44,14 +46,14 @@ export class Quake {
       this.#begin(player, camYaw);
       return 'inicio';
     }
-    this.#dust(dt, light);
+    if (this.dusty) this.#dust(dt, light);
     if (this.t >= QUAKE.seconds) return null;
     this.t += dt;
     const pulse = 0.72 + 0.28 * Math.sin(this.clock * 1.7) * Math.sin(this.clock * 0.63 + 1);
     this.power = smooth(0, 3, this.t) * smooth(QUAKE.seconds, QUAKE.seconds - 6, this.t) * pulse;
     this.open = smooth(3, 21, this.t);
     setFissure(this.nodes, this.open);
-    this.#shape();
+    this.stale = true;
     this.#fall(dt);
     this.#debris(dt, player);
     if (this.t < QUAKE.seconds) return null;
@@ -70,6 +72,30 @@ export class Quake {
     setFissure(this.nodes, 1); // só para medir quem está no caminho
     for (const p of this.world.plants) if (fissureAt(p.x, p.z) > 0.15) this.falling.push({ p, from: this.t + rand(5, 12), k: 0, side: Math.random() < 0.5 ? 1 : -1 });
     setFissure(this.nodes, 0);
+  }
+
+  /** Uma vez por quadro, mesmo que o jogo dê vários passos de simulação. */
+  draw() { if (this.stale) { this.stale = false; this.#shape(); } }
+
+  #prepare() {
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: T.dirtTex(), normalMap: T.rockNormal(), normalScale: new THREE.Vector2(1.3, 1.3), vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+    this.scene.add(this.mesh);
+    // Poeira que sobe da fenda
+    this.dust = Array.from({ length: DUST }, () => ({ life: 0, max: 1, v: new THREE.Vector3() }));
+    const d = new THREE.BufferGeometry();
+    d.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3));
+    d.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(DUST * 2), 2)); // tamanho e opacidade
+    this.cloud = new THREE.Points(d, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uLight: { value: 1 }, uTall: { value: 800 } },
+      vertexShader: 'attribute vec2 aLook; uniform float uTall; varying float vA; void main() { vA = aLook.y; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(uTall * 0.6, aLook.x * uTall / max(0.5, -p.z)); vA *= smoothstep(0.6, 3.0, -p.z); }',
+      fragmentShader: 'uniform float uLight; varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.42, 0.34, 0.25) * uLight, vA * pow(max(0.0, 1.0 - r), 1.4)); }',
+    }));
+    this.cloud.frustumCulled = false;
+    this.cloud.visible = false;
+    this.scene.add(this.cloud);
   }
 
   // ---------- Paredes da fenda ----------
@@ -99,41 +125,31 @@ export class Quake {
       }
     }
     for (let i = 0; i < this.rows.length - 1; i++) for (let j = 0; j < W - 1; j++) { const a = i * W + j, b = a + W; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.rows.length * W * 3), 3));
+    const g = this.mesh.geometry, spot = () => new THREE.BufferAttribute(new Float32Array(this.rows.length * W * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', spot());
+    g.setAttribute('normal', spot());
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: T.dirtTex(), normalMap: T.rockNormal(), normalScale: new THREE.Vector2(1.3, 1.3), vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
-    this.mesh.visible = false;
-    this.scene.add(this.mesh);
-
-    // Poeira que sobe da fenda
-    this.dust = Array.from({ length: DUST }, () => ({ life: 0, max: 1, v: new THREE.Vector3() }));
-    const d = new THREE.BufferGeometry();
-    d.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3));
-    d.setAttribute('aLook', new THREE.BufferAttribute(new Float32Array(DUST * 2), 2)); // tamanho e opacidade
-    this.cloud = new THREE.Points(d, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uLight: { value: 1 }, uTall: { value: 800 } },
-      vertexShader: 'attribute vec2 aLook; uniform float uTall; varying float vA; void main() { vA = aLook.y; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(uTall * 0.6, aLook.x * uTall / max(0.5, -p.z)); vA *= smoothstep(0.6, 3.0, -p.z); }',
-      fragmentShader: 'uniform float uLight; varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.42, 0.34, 0.25) * uLight, vA * pow(max(0.0, 1.0 - r), 1.4)); }',
-    }));
-    this.cloud.frustumCulled = false;
-    this.scene.add(this.cloud);
   }
 
   #shape() {
     const p = this.mesh.geometry.attributes.position, open = this.open, on = smooth(0, 0.06, open);
     let i = 0;
-    for (const r of this.rows) for (const c of r.cut) {
+    for (const r of this.rows) { const deep = QUAKE.depth * open * Math.min(1, r.w / (QUAKE.width * 0.6)); for (const c of r.cut) { // mesma conta de fissureAt
       const o = (c.f * r.w + c.out * Math.min(1, r.w)) * open, x = r.x + r.nx * o, z = r.z + r.nz * o, inside = Math.abs(c.f) < 1;
-      const y = lerp(r.y0, c.y1, open) + (inside ? -fissureAt(x, z) + c.rough * 1.4 * open : Math.abs(c.out) >= 1 ? -0.14 : (0.1 + c.rough * 0.7) * on);
-      p.setXYZ(i++, x, y, z);
+      const y = lerp(r.y0, c.y1, open) + (inside ? -deep * smooth(1, 0.25, Math.abs(c.f)) + c.rough * 1.4 * open : Math.abs(c.out) >= 1 ? -0.14 : (0.1 + c.rough * 0.7) * on);
+      const a = p.array; a[i++] = x; a[i++] = y; a[i++] = z;
+    } }
+    // Normais pela grade: vizinhos de cada lado, sem criar objetos
+    const a = p.array, nor = this.mesh.geometry.attributes.normal, n = nor.array, W = CUT.length, R = this.rows.length;
+    for (let r = 0, k = 0; r < R; r++) for (let j = 0; j < W; j++, k += 3) {
+      const u0 = (Math.max(0, r - 1) * W + j) * 3, u1 = (Math.min(R - 1, r + 1) * W + j) * 3, v0 = (r * W + Math.max(0, j - 1)) * 3, v1 = (r * W + Math.min(W - 1, j + 1)) * 3;
+      const ux = a[u1] - a[u0], uy = a[u1 + 1] - a[u0 + 1], uz = a[u1 + 2] - a[u0 + 2], vx = a[v1] - a[v0], vy = a[v1 + 1] - a[v0 + 1], vz = a[v1 + 2] - a[v0 + 2];
+      const x = vy * uz - vz * uy, y = vz * ux - vx * uz, z = vx * uy - vy * ux, l = Math.hypot(x, y, z) || 1;
+      n[k] = x / l; n[k + 1] = y / l; n[k + 2] = z / l;
     }
-    p.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    p.needsUpdate = nor.needsUpdate = true;
     this.mesh.visible = open > 0.002;
     this.world.setCrack(this.nodes, open);
   }
@@ -176,6 +192,7 @@ export class Quake {
   #puff(at, amount) {
     const i = this.nextPuff = ((this.nextPuff ?? 0) + 1) % DUST, d = this.dust[i];
     d.life = d.max = rand(1.8, 3.6); d.a = 0.34 * amount; d.size = rand(1.6, 3.2);
+    this.dusty = this.cloud.visible = true;
     d.v.set(rand(-0.7, 0.7), rand(0.7, 2.2), rand(-0.7, 0.7));
     this.cloud.geometry.attributes.position.setXYZ(i, at.x, at.y, at.z);
   }
@@ -190,6 +207,7 @@ export class Quake {
       look.setXY(i, (d.size ?? 1) * (0.6 + age * 1.8), d.life ? d.a * Math.min(1, age * 6) * (1 - age) : 0);
     });
     p.needsUpdate = look.needsUpdate = true;
+    this.dusty = this.cloud.visible = this.dust.some((d) => d.life > 0);
     this.cloud.material.uniforms.uLight.value = light;
     this.cloud.material.uniforms.uTall.value = this.world.uniforms.uHalf.value.y * 1.7;
   }

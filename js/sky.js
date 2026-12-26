@@ -47,6 +47,8 @@ export class Sky {
     this.offset = new THREE.Vector3(38, 52, 24);
     scene.add(this.dome, this.hemi, this.sun, this.sun.target);
     this.shadowSize = 0;
+    this.every = 1; // desenha o mapa de sombras a cada tantos quadros
+    this.sun.shadow.autoUpdate = false;
   }
 
   setShadows(size) {
@@ -55,8 +57,12 @@ export class Sky {
     this.sun.castShadow = size > 0;
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.turn = 0; // o mapa novo precisa ser desenhado já
     if (size) this.sun.shadow.mapSize.set(size, size);
   }
+
+  /** Chamado antes de cada quadro desenhado. */
+  frame() { this.sun.shadow.needsUpdate = (this.turn = (this.turn ?? 0) - 1) < 0; if (this.turn < 0) this.turn = this.every - 1; }
 
   update(dt, center) {
     this.uniforms.uTime.value += dt;

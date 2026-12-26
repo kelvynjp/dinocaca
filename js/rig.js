@@ -91,7 +91,9 @@ export class Rig {
     mesh.updateMatrixWorld(true);
     mesh.bind(new THREE.Skeleton(this.list));
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
+    g.computeBoundingSphere();
+    mesh.boundingSphere = g.boundingSphere.clone();
+    mesh.boundingSphere.radius *= 1.35; // folga para a animação
     return mesh;
   }
 }

@@ -27,7 +27,7 @@ Abra `http://localhost:8080`. Para jogar no celular, use o endereço de Wi-Fi mo
 - **Dinossauros**: na ordem da loja, Compsognato, Velociraptor, Parasauro, Triceratopes, Estegossauro, Carnotauro, Barionix, Alossauro, T-Rex, Espinossauro, Giganotossauro e Brontossauro, todos em proporção real. Herbívoros atacam com chifres ou cauda; a cauda acerta também quem está atrás.
 - **Lama**: dinossauros e humanos andam a cerca de 40% da velocidade e afundam um pouco, mas ninguém fica preso.
 - **Morros e encostas**: subir é mais lento, descer é um pouco mais rápido. Um morro tapa a visão e protege dos dardos.
-- **Terremoto**: acontece em cerca de 4 a cada 10 partidas, em momento sorteado, e dura 30s. A terra treme e abre uma fenda que fica até o fim. Quem cai sai andando, mais devagar; lá dentro, os caçadores têm dificuldade de ver você.
+- **Terremoto**: acontece em cerca de 4 a cada 10 partidas, em momento sorteado e sempre de dia, e dura 30s. A terra treme e abre uma fenda que fica até o fim. Quem cai sai andando, mais devagar; lá dentro, os caçadores têm dificuldade de ver você.
 - **Tempestade**: a chuva molha a tela, a pele e o chão, e o som engrossa junto com ela. Há relâmpagos nas nuvens e raios, com o trovão chegando depois do clarão.
 - **Crescimento**: parado, o dinossauro cresce na metade da velocidade.
 - **Chamado do bando**: o adulto que vê um caçador por 5s pode chamar outros adultos por 10s. Vale também para os dinossauros do computador.
@@ -49,7 +49,7 @@ Preços, tempos, dificuldade, armas e o terremoto (`QUAKE`), a força da lama (`
 Rode `npm test` depois de mudar as regras.
 Para testar, `?speed=10` acelera a partida, `?quake` força um terremoto logo no início e `?debug` expõe `window.__game`.
 
-O progresso fica salvo no navegador. Three.js (licença MIT) está em `vendor/`.
+O progresso fica salvo no navegador. Three.js r188 (licença MIT) está em `vendor/`, compactado a partir dos arquivos oficiais com `npx terser@5 arquivo.js --module -c -m --comments '/@license/'`.
 
 ## Modelos dos dinossauros
 

@@ -1,5 +1,6 @@
 // Todos os números de balanceamento do jogo ficam aqui.
 export const MATCH_SECONDS = 300;
+export const DAY_SECONDS = 75; // até aqui é dia claro; depois começa a escurecer
 export const WORLD_RADIUS = 95;
 
 // scale: tamanho no início da fase (cresce de forma contínua até a próxima)
@@ -58,8 +59,9 @@ export const MUD = { slow: 0.4, sink: 0.16, deepest: 0.55 };
 export const SLOPE = { up: 0.5, down: 0.18, min: 0.5 };
 
 // Terremoto: `chance` de acontecer em cada partida; `start` é a faixa de segundos em que pode começar.
+// Só acontece de dia: início + duração precisam caber em DAY_SECONDS.
 // A fenda (meia largura, profundidade e comprimento em metros) sempre tem paredes que dá para subir.
-export const QUAKE = { chance: 0.4, seconds: 30, start: [45, 250], width: 3.4, depth: 3.4, length: 72, nodes: 11 };
+export const QUAKE = { chance: 0.4, seconds: 30, start: [15, 45], width: 3.4, depth: 3.4, length: 72, nodes: 11 };
 
 export const HOMING_SECONDS = 3;
 export const WEAPONS = [
