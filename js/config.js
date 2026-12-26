@@ -61,7 +61,7 @@ export const SLOPE = { up: 0.5, down: 0.18, min: 0.5 };
 // Terremoto: `chance` de acontecer em cada partida; `start` é a faixa de segundos em que pode começar.
 // Só acontece de dia: início + duração precisam caber em DAY_SECONDS.
 // A fenda (meia largura, profundidade e comprimento em metros) sempre tem paredes que dá para subir.
-export const QUAKE = { chance: 0.4, seconds: 30, start: [15, 45], width: 3.4, depth: 3.4, length: 72, nodes: 11 };
+export const QUAKE = { chance: 0.1, seconds: 10, start: [15, 45], width: 3.4, depth: 3.4, length: 72, nodes: 11 };
 
 export const HOMING_SECONDS = 3;
 export const WEAPONS = [

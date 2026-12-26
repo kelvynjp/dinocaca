@@ -27,7 +27,7 @@ Abra `http://localhost:8080`. Para jogar no celular, use o endereço de Wi-Fi mo
 - **Dinossauros**: na ordem da loja, Compsognato, Velociraptor, Parasauro, Triceratopes, Estegossauro, Carnotauro, Barionix, Alossauro, T-Rex, Espinossauro, Giganotossauro e Brontossauro, todos em proporção real. Herbívoros atacam com chifres ou cauda; a cauda acerta também quem está atrás.
 - **Lama**: dinossauros e humanos andam a cerca de 40% da velocidade e afundam um pouco, mas ninguém fica preso.
 - **Morros e encostas**: subir é mais lento, descer é um pouco mais rápido. Um morro tapa a visão e protege dos dardos.
-- **Terremoto**: acontece em cerca de 4 a cada 10 partidas, em momento sorteado e sempre de dia, e dura 30s. A terra treme e abre uma fenda que fica até o fim. Quem cai sai andando, mais devagar; lá dentro, os caçadores têm dificuldade de ver você.
+- **Terremoto**: evento raro: acontece em cerca de 1 a cada 10 partidas, em momento sorteado e sempre de dia, e dura 10s. A terra treme e abre uma fenda que fica até o fim. Quem cai sai andando, mais devagar; lá dentro, os caçadores têm dificuldade de ver você.
 - **Tempestade**: a chuva molha a tela, a pele e o chão, e o som engrossa junto com ela. Há relâmpagos nas nuvens e raios, com o trovão chegando depois do clarão.
 - **Crescimento**: parado, o dinossauro cresce na metade da velocidade.
 - **Chamado do bando**: o adulto que vê um caçador por 5s pode chamar outros adultos por 10s. Vale também para os dinossauros do computador.

@@ -1,4 +1,4 @@
-// Terremoto: sorteado em algumas partidas. Treme tudo por 30s e abre uma fenda, que fica até o fim da partida.
+// Terremoto: evento raro, sorteado em poucas partidas. Treme tudo por alguns segundos e abre uma fenda, que fica até o fim da partida.
 import * as THREE from '../vendor/three.module.js';
 import { QUAKE, WORLD_RADIUS } from './config.js';
 import { clamp, lerp } from './rules.js';
@@ -12,6 +12,8 @@ const force = typeof location !== 'undefined' && new URLSearchParams(location.se
 // Corte da fenda, de um lado ao outro: [fração da meia largura, metros além da borda]
 const CUT = [[-1, -1.0], [-1, -0.4], [-1, 0], [-0.9, 0], [-0.76, 0], [-0.62, 0], [-0.48, 0], [-0.3, 0], [0, 0], [0.3, 0], [0.48, 0], [0.62, 0], [0.76, 0], [0.9, 0], [1, 0], [1, 0.4], [1, 1.0]];
 const STEP = 0.6, DUST = 110;
+// Fases em fração da duração: o tremor cresce, a fenda se abre, as plantas caem e tudo se acalma antes do fim.
+const S = QUAKE.seconds, GROW = 0.1 * S, CALM = 0.75 * S, OPEN = [0.08 * S, 0.75 * S], TOPPLE = [0.15 * S, 0.6 * S];
 
 /** Linha quebrada que passa perto de `at`, na direção `yaw`. Nós: { x, z, w } com a meia largura de cada um. */
 export function crackPath(at, yaw, rnd = Math.random) {
@@ -50,8 +52,8 @@ export class Quake {
     if (this.t >= QUAKE.seconds) return null;
     this.t += dt;
     const pulse = 0.72 + 0.28 * Math.sin(this.clock * 1.7) * Math.sin(this.clock * 0.63 + 1);
-    this.power = smooth(0, 3, this.t) * smooth(QUAKE.seconds, QUAKE.seconds - 6, this.t) * pulse;
-    this.open = smooth(3, 21, this.t);
+    this.power = smooth(0, GROW, this.t) * smooth(S, CALM, this.t) * pulse;
+    this.open = smooth(...OPEN, this.t);
     setFissure(this.nodes, this.open);
     this.stale = true;
     this.#fall(dt);
@@ -70,7 +72,7 @@ export class Quake {
     this.#build();
     this.falling = [];
     setFissure(this.nodes, 1); // só para medir quem está no caminho
-    for (const p of this.world.plants) if (fissureAt(p.x, p.z) > 0.15) this.falling.push({ p, from: this.t + rand(5, 12), k: 0, side: Math.random() < 0.5 ? 1 : -1 });
+    for (const p of this.world.plants) if (fissureAt(p.x, p.z) > 0.15) this.falling.push({ p, from: this.t + rand(...TOPPLE), k: 0, side: Math.random() < 0.5 ? 1 : -1 });
     setFissure(this.nodes, 0);
   }
 
@@ -185,7 +187,7 @@ export class Quake {
     }
     // Poeira sacudida do chão em volta do jogador
     if (Math.random() < this.power * dt * 9) { const x = player.pos.x + rand(-14, 14), z = player.pos.z + rand(-14, 14); this.#puff(new THREE.Vector3(x, heightAt(x, z) + 0.2, z), 0.5); }
-    if ((this.nextSnap -= dt) <= 0 && this.t > 2) { this.nextSnap = rand(0.5, 2.6); sfx.crack(this.power * rand(0.5, 1)); this.jolt = Math.max(this.jolt ?? 0, this.power * rand(0.4, 1)); }
+    if ((this.nextSnap -= dt) <= 0 && this.t > OPEN[0]) { this.nextSnap = rand(0.3, 1.4); sfx.crack(this.power * rand(0.5, 1)); this.jolt = Math.max(this.jolt ?? 0, this.power * rand(0.4, 1)); }
     this.jolt = Math.max(0, (this.jolt ?? 0) - dt * 2.2);
   }
 
