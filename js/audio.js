@@ -181,7 +181,40 @@ function rumble(at, dur, f0, f1, gain) {
   o.connect(g).connect(master); o.start(t); o.stop(t + dur);
 }
 
+let quake = null;
 export const sfx = {
+  /** Ronco contínuo do terremoto: grave no peito, pedras rangendo e chocalhar. Chamado a cada quadro. */
+  quake(level) {
+    if (!ctx || (!quake && !level)) return;
+    const t = ctx.currentTime;
+    if (!level) { // acabou ou pausou
+      quake.out.gain.setTargetAtTime(0, t, 0.25);
+      for (const n of quake.nodes) n.stop(t + 1.5);
+      quake = null;
+      return;
+    }
+    if (!quake) {
+      const out = ctx.createGain(), nodes = [], layers = [];
+      out.gain.value = 0;
+      out.connect(master);
+      // [filtro, frequência, Q, volume, ritmo do tremor em Hz]
+      for (const [type, f, q, v, beat] of [['lowpass', 75, 0.8, 3.4, 5.3], ['bandpass', 150, 0.8, 1.9, 7.7], ['bandpass', 420, 0.7, 0.55, 11], ['bandpass', 1700, 0.9, 0.1, 13.7]]) {
+        const src = loopNoise(), band = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+        band.type = type; band.frequency.value = f; band.Q.value = q; g.gain.value = v;
+        src.playbackRate.value = 0.8 + Math.random() * 0.4;
+        lfo.frequency.value = beat; depth.gain.value = v * 0.45; lfo.connect(depth).connect(g.gain);
+        src.connect(band).connect(g).connect(out);
+        nodes.push(src, lfo); layers.push(lfo);
+      }
+      for (const n of nodes) n.start();
+      quake = { out, nodes, layers };
+    }
+    quake.out.gain.setTargetAtTime(level * 0.95, t, 0.12);
+    if (Math.random() < 0.06) for (const l of quake.layers) l.frequency.setTargetAtTime(4 + Math.random() * 10, t, 0.3); // irregular
+  },
+  /** Rocha se partindo. */
+  crack(g = 1) { if (!ctx) return; hiss(3200, 240, 0.09, 0.7 * g, 0.002); hiss(900, 90, 0.55, 0.75 * g, 0.01); rumble(0.02, 0.9, 75, 28, 0.8 * g); },
+
   /** Chamado a cada quadro; só mexe no som quando a chuva muda. */
   rain(level) {
     if (!rain || Math.abs(level - rain.level) < (level ? 0.01 : 1e-6)) return;
@@ -194,6 +227,7 @@ export const sfx = {
   hit: () => { tone('square', 260, 90, 0.13, 0.12); hiss(1200, 300, 0.12, 0.3); },
   hurt: () => { tone('sawtooth', 320, 110, 0.25, 0.2); hiss(900, 200, 0.2, 0.35); },
   dodge: () => hiss(900, 2600, 0.2, 0.22, 0.06),
+  squelch: (g = 1) => { hiss(520, 130, 0.2, 0.3 * Math.min(1.4, g), 0.05); tone('sine', 150, 55, 0.16, 0.16 * Math.min(1.3, g), 0.03); },
   heartbeat(g) { if (!ctx) return; rumble(0, 0.2, 68, 38, 0.8 * g); rumble(0.2, 0.24, 58, 32, 0.6 * g); },
   /** near: 1 caiu ao lado; 0 longe; negativo é relâmpago dentro da nuvem. */
   thunder(near = 1) {

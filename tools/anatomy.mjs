@@ -118,15 +118,15 @@ function sailPaint(s, H, base) {
 }
 
 export const BIPEDS = {
-  barionix: { G: 0.6, rise: 0.42, reach: 0.82, b: 0.168, n: 0.3, nr: 0.082, HL: 0.4, tl: 1.02, L: 0.078, arm: 0.27, fingers: 3, skull: CROC, jaw: CROCJ, sq: 2.4, eye: { at: [0.092, 0.118, 0.3], r: 0.024 }, brow: 0.15, teeth: [20, 0.042, 21, 0.034], bulk: 1.02, detail: 0.85,
-    fin: [[-1.15, 0], [-0.7, 0.012], [-0.2, 0.03], [0.05, 0.036], [0.25, 0.022], [0.45, 0]],
-    paint: { back: 0x3f4746, side: 0x626864, belly: 0x95938a, mark: 0x2a3030, face: 0x5e6562, warm: 0x6e716a, iris: 0xb8a48c, bars: 0.35 } },
+  barionix: { G: 0.6, rise: 0.42, reach: 0.82, b: 0.168, n: 0.3, nr: 0.082, HL: 0.4, tl: 1.02, L: 0.078, arm: 0.27, fingers: 3, skull: CROC, jaw: CROCJ, sq: 2.4, eye: { at: [0.092, 0.118, 0.3], r: 0.024 }, brow: 0.15, croc: true, teeth: [20, 0.042, 21, 0.034], bulk: 1.02, detail: 0.85,
+    fin: [[-0.95, 0], [-0.6, 0.012], [-0.2, 0.03], [0.05, 0.036], [0.25, 0.022], [0.45, 0]],
+    paint: { back: 0x2c3333, side: 0x474d4a, belly: 0x7d7a70, mark: 0x1c2121, face: 0x434947, warm: 0x54564e, iris: 0xb8a48c, bars: 0.35 } },
   alossauro: { G: 0.65, rise: 0.62, reach: 0.72, b: 0.162, n: 0.29, nr: 0.082, HL: 0.33, tl: 1.02, L: 0.076, arm: 0.2, fingers: 3, ridge: true, crown: 0.7, browHorns: true, sq: 2.5, brow: 0.9, bulk: 1, detail: 0.85,
     skull: REX.map(([f, t, b, w]) => [f, t * (f > 0.4 ? 1.08 : 1), b, w * 0.84]), jaw: REXJ.map(([f, t, b, w]) => [f, t, b, w * 0.84]), eye: { at: [0.12, 0.118, 0.34], r: 0.028 }, teeth: [15, 0.06, 14, 0.046],
     paint: { back: 0x0f1215, side: 0x2c2b27, belly: 0x7d6a4d, mark: 0x08090b, face: 0x2b2b29, warm: 0x5a4a34, iris: 0xc9c02a, bars: 0.75 } },
-  espinossauro: { G: 0.54, rise: 0.3, reach: 0.85, b: 0.17, n: 0.3, nr: 0.092, HL: 0.42, tl: 1.2, L: 0.08, arm: 0.28, fingers: 3, skull: CROC, jaw: CROCJ, sq: 2.4, eye: { at: [0.092, 0.118, 0.3], r: 0.022 }, brow: 0.2, teeth: [19, 0.05, 20, 0.042], bulk: 1.02, detail: 0.78, tail: 1.55, pattern: sailPaint,
+  espinossauro: { G: 0.54, rise: 0.3, reach: 0.85, b: 0.17, n: 0.3, nr: 0.092, HL: 0.42, tl: 1.2, L: 0.08, arm: 0.28, fingers: 3, skull: CROC, jaw: CROCJ, sq: 2.4, eye: { at: [0.092, 0.118, 0.3], r: 0.022 }, brow: 0.2, croc: true, teeth: [19, 0.05, 20, 0.042], bulk: 1.02, detail: 0.78, tail: 1.55, pattern: sailPaint,
     fin: [[-1.42, 0], [-1.3, 0.05], [-0.95, 0.085], [-0.55, 0.075], [-0.38, 0.11], [-0.27, 0.19], [-0.17, 0.3], [-0.05, 0.33], [0.06, 0.32], [0.13, 0.23], [0.2, 0.19], [0.27, 0.09], [0.36, 0.03], [0.5, 0]],
-    paint: { back: 0x191b14, side: 0x2f3024, belly: 0x7b6c52, mark: 0x100f0b, face: 0x26271d, sail: 0x8f5212, iris: 0xd8a02c, bars: 0 } },
+    paint: { back: 0x191b14, side: 0x2f3024, belly: 0x7b6c52, mark: 0x100f0b, face: 0x26271d, sail: 0x7d4a14, iris: 0xd8a02c, bars: 0 } },
   trex: { G: 0.66, rise: 0.46, reach: 0.7, b: 0.192, n: 0.26, nr: 0.112, HL: 0.4, tl: 0.92, L: 0.096, arm: 0.15, fingers: 2, skull: REX.map(([f, t, b, w]) => [f, t * (f > 0.3 ? 1.12 + 0.2 * smooth(0.45, 0.85, f) : 1.06), b, w * (1.1 + 0.22 * smooth(0.5, 0.85, f))]), jaw: REXJ.map(([f, t, b, w]) => [f, t, b * (1.1 + 0.15 * smooth(0.5, 0.9, f)), w * (1.1 + 0.18 * smooth(0.5, 0.85, f))]), sq: 2.7, eye: { at: [0.147, 0.118, 0.345], r: 0.029 }, brow: 1, teeth: [12, 0.07, 11, 0.046], bulk: 1.1,
     paint: { back: 0x1d1c16, side: 0x332f23, belly: 0x5f533d, mark: 0x0b0a08, face: 0x5c4f2e, warm: 0x4e432a, iris: 0xe8c61c, bars: 0.55 } },
   giganotossauro: { G: 0.66, rise: 0.52, reach: 0.78, b: 0.172, n: 0.28, nr: 0.082, HL: 0.39, tl: 1.0, L: 0.077, arm: 0.14, fingers: 3, ridge: true, sq: 2.6, brow: 0.8, bulk: 1,
@@ -135,7 +135,7 @@ export const BIPEDS = {
   carnotauro: { G: 0.68, rise: 0.62, reach: 0.72, b: 0.158, n: 0.28, nr: 0.08, HL: 0.25, tl: 0.98, L: 0.071, arm: 0.075, fingers: 3, horns: true, studs: true, sq: 2.7, brow: 0.5, bulk: 0.95,
     skull: [[0, 0.22, -0.2, 0.17], [0.14, 0.29, -0.14, 0.215], [0.3, 0.3, -0.05, 0.205], [0.45, 0.275, -0.02, 0.17], [0.62, 0.24, -0.03, 0.14], [0.8, 0.2, -0.035, 0.12], [0.93, 0.13, -0.028, 0.09], [1, 0.04, -0.012, 0.03]],
     jaw: [[0.06, -0.06, -0.19, 0.14], [0.25, -0.045, -0.22, 0.165], [0.5, -0.05, -0.165, 0.12], [0.75, -0.05, -0.15, 0.095], [0.9, -0.05, -0.135, 0.07], [0.97, -0.065, -0.11, 0.03]], eye: { at: [0.165, 0.16, 0.36], r: 0.036 }, teeth: [13, 0.066, 12, 0.046],
-    paint: { back: 0x190e0c, side: 0x561b13, belly: 0x6b625b, mark: 0x0b0707, face: 0x524a46, warm: 0x682317, iris: 0xc98a22, bars: 0.95 } },
+    paint: { back: 0x190e0c, side: 0x431a13, belly: 0x645b54, mark: 0x0b0707, face: 0x4c4541, warm: 0x54241a, iris: 0xc98a22, bars: 0.95 } },
   velociraptor: { G: 0.62, rise: 0.84, reach: 0.6, b: 0.132, n: 0.27, nr: 0.07, HL: 0.3, tl: 1.05, L: 0.056, arm: 0.26, detail: 0.72, pattern: raptorPaint, fingers: 3, sickle: true, skull: RAP.map(([f, t, b, w]) => [f, t * 1.12, b, w * 1.1]), jaw: RAPJ.map(([f, t, b, w]) => [f, t, b * 1.12, w * 1.1]), sq: 2.4, eye: { at: [0.108, 0.112, 0.365], r: 0.034 }, brow: 0.1, teeth: [15, 0.036, 14, 0.026], bulk: 1,
     paint: { back: 0x0c2c30, side: 0x59421f, belly: 0x9c8169, mark: 0x071518, face: 0x4f5548, iris: 0xe08a18, bars: 0 } },
   compsognato: { G: 0.61, rise: 0.95, reach: 0.6, b: 0.1, n: 0.3, nr: 0.037, HL: 0.21, tl: 0.98, L: 0.037, arm: 0.12, fingers: 3, skull: RAP.map(([f, t, b, w]) => [f, t * 1.05, b, w]), jaw: RAPJ, sq: 2.3, eye: { at: [0.108, 0.112, 0.37], r: 0.052 }, brow: 0.3, teeth: [14, 0.045, 13, 0.034], bulk: 0.95,
@@ -151,7 +151,7 @@ export function biped(id, coarse = 1) {
   J('chest', 'hips', 0, G, b * 1.1); J('neck', 'chest', 0, ny - b * 0.1, nz - b * 0.3); J('head', 'neck', 0, hy, hz);
   const CH = ['t4', 't3', 't2', 't1', 'hips', 'chest', 'neck', 'head'];
   const rings = [
-    [G + 0.055, tz - tl, 0.0085, 0.0085, 0.0085, 0],
+    [G + 0.055, tz - tl, 0.0105, 0.0105, 0.0105, 0],
     [G + 0.03, tz - tl * 0.75, b * 0.12, b * 0.17, b * 0.17, 0.5],
     [G + 0.008, tz - tl * 0.48, b * 0.24, b * 0.35, b * 0.35, 1.5],
     [G - 0.002, tz - tl * 0.2, b * 0.4, b * 0.56, b * 0.62, 2.6],
@@ -221,8 +221,8 @@ export function biped(id, coarse = 1) {
   J('jaw', 'head', ...H.world(0, H.hinge[0], H.hinge[1]));
   const [ex, ey, ef] = s.eye.at, br = s.brow, u = (f) => H.upper(f), lumps = [
     [[0.14, -0.05, 0.14], [0.06, 0.13, 0.1], 0.2, 0.05],                                       // músculo da mastigação
-    [[ex * 0.88, ey + 0.06, ef + 0.05], [0.036, 0.024 + 0.01 * br, 0.07], -0.2, 0.05],     // crista à frente do olho
-    [[ex * 0.98, ey + 0.045, ef - 0.075], [0.036, 0.026 + 0.008 * br, 0.055], 0.3, 0.05],         // saliência atrás do olho
+    [[ex * 0.88, ey + (s.croc ? 0.028 : 0.06), ef + 0.05], [0.036, 0.024 + 0.01 * br, 0.07], -0.2, 0.05],     // crista à frente do olho
+    [[ex * 0.98, ey + (s.croc ? 0.02 : 0.045), ef - 0.075], [0.036, 0.026 + 0.008 * br, 0.055], 0.3, 0.05],         // saliência atrás do olho
     [[u(0.3)[3] * 0.93, -0.012, 0.3], [0.03, 0.035, 0.13], -0.1, 0.03],                        // osso da bochecha
     [[u(0.6)[3] * 0.62, u(0.6)[1] * 0.86, 0.62], [0.022, 0.022, 0.26], 0.09, 0.04],            // crista nasal
     [[u(0.7)[3] * 0.93, 0.0, 0.7], [0.014, 0.022, 0.19], 0.0, 0.05],                          // lábio
@@ -232,8 +232,9 @@ export function biped(id, coarse = 1) {
     [[u(0.54)[3] * 1.12, 0.075, 0.53], [0.034, 0.048, 0.085], 0.15, 0.04], [[u(0.7)[3] * 1.12, 0.065, 0.7], [0.022, 0.03, 0.045], 0.1, 0.035],
     [[u(0.2)[3] * 1.13, 0.11, 0.2], [0.05, 0.075, 0.05], 0.2, 0.05], [[u(0.2)[3] * 0.4, u(0.2)[1] * 1.18, 0.16], [0.05, 0.045, 0.08], 0, 0.05],
   ];
+  if (s.croc) hollows.splice(0, 2); // focinho estreito: sem as cavidades laterais
   if (s.horns) c.add('head', H.in(ell([0.13, 0.27, 0.3], [0.085, 0.07, 0.095], 0)), 0.06 * HL);
-  const parts = carveHead(c, H, { brow: br, neckBlend: HL * 0.2, lumps, hollows, jawLumps: [[[H.lower(0.5)[3] * 0.6, H.lower(0.5)[2] * 0.72, 0.5], [0.045, 0.03, 0.34], -0.03, 0.06]], mouth: [0.3, 0.985], eye: s.eye, nostril: { at: [u(0.93)[3] * 0.72, u(0.92)[1] * 0.66, 0.915], r: 0.023 } });
+  const parts = carveHead(c, H, { brow: br, neckBlend: HL * 0.2, lumps, hollows, jawLumps: [[[H.lower(0.5)[3] * 0.6, H.lower(0.5)[2] * 0.72, 0.5], [0.045, 0.03, 0.34], -0.03, 0.06]], mouth: [0.3, 0.985], eye: s.eye, nostril: { at: [u(0.93)[3] * 0.72, u(0.92)[1] * 0.66, 0.915], r: s.croc ? 0.014 : 0.023 } });
   if (s.horns) hard.push({ type: 'horn', pts: [H.world(0.09, 0.2, 0.3), H.world(0.2, 0.34, 0.28), H.world(0.29, 0.43, 0.32)], r: 0.075 * HL, bone: 'head', pair: true });
   if (s.browHorns) hard.push({ type: 'horn', skin: true, pts: [H.world(0.1, 0.17, 0.42), H.world(0.12, 0.27, 0.4), H.world(0.125, 0.33, 0.35)], r: 0.062 * HL, bone: 'head', pair: true });
   if (s.studs) for (let i = 0; i < 30; i++) { const z = lerp(-b * 1.6, b * 1.5, (i >> 1) / 14), row = i % 2 ? 0.3 : 0.58, y = G + b * (0.84 - row * 0.32 - 0.1 * Math.abs(z / b) * 0.6); c.add(z > b ? 'chest' : 'hips', ell([b * row * 0.8, y, z], [b * 0.045, b * 0.04, b * 0.06]), b * 0.05); }

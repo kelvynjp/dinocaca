@@ -3,9 +3,11 @@ import * as THREE from '../../vendor/three.module.js';
 import { MATCH_SECONDS, STAMINA, WHISTLE } from '../config.js';
 import { clamp, StaminaRefill } from '../rules.js';
 import { World, heightAt } from '../world.js';
+import { fissureAt } from '../terrain.js';
 import { Weather } from '../weather.js';
 import { Darts } from '../darts.js';
 import { Effects } from '../effects.js';
+import { Quake } from '../quake.js';
 import { Lamps } from '../lights.js';
 import { sfx } from '../audio.js';
 
@@ -18,6 +20,7 @@ export class Match {
     this.effects = new Effects(this.scene);
     this.darts = new Darts(this.scene, this.world, this.effects);
     this.lamps = new Lamps(this.scene, lamps);
+    this.quake = new Quake(this.scene, this.world, this.effects);
     this.time = 0;
     this.kills = 0;
     this.over = null; // { survived }
@@ -62,9 +65,34 @@ export class Match {
     this.weather.set(this.time / MATCH_SECONDS);
     this.control(dt, this.over ? { x: 0, y: 0 } : cmd);
     this.simulate(dt);
+    this.#mud(dt);
+    this.#shakeGround(dt);
     this.effects.update(dt);
-    this.world.update(dt, this.weather.wind, this.player.pos, Math.max(0, (this.camDist ?? 0) - 0.6), this.weather.rain, this.player.height);
+    this.world.update(dt, this.weather.wind + this.quake.power * 1.8, this.player.pos, Math.max(0, (this.camDist ?? 0) - 0.6), this.weather.rain, this.player.height);
     this.weather.update(dt, this.player.pos);
+  }
+
+  /** Terremoto: avisa, sacode todo mundo e acompanha quem cai na fenda. */
+  #shakeGround(dt) {
+    const q = this.quake, p = this.player, now = q.update(dt, this.over ? -1 : this.time, p, this.camYaw, 1 - this.weather.night * 0.93);
+    if (now === 'inicio') this.ui.toast('Terremoto! O chão vai se abrir!');
+    if (now === 'fim') this.ui.toast('O tremor passou. A fenda continua aberta, cuidado.');
+    if (q.power) for (const a of this.actors()) if (a.pos) q.rattle(a, dt);
+    if (!this.fell && !p.dead && fissureAt(p.pos.x, p.pos.z) > 1.5) { this.fell = true; this.shake = Math.max(this.shake, 1.2); this.ui.toast('Você caiu na fenda! Continue andando para subir.'); }
+  }
+
+  /** Respingos, som e aviso para quem atravessa a lama. */
+  #mud(dt) {
+    for (const a of this.actors()) {
+      if (!a.pos || a.dead || a.mud < 0.35 || !a.moving) continue;
+      if ((a.splash = (a.splash ?? 0) - dt) > 0) continue;
+      const big = Math.min(2.2, 0.5 + a.height * 0.3), me = a === this.player;
+      a.splash = 0.3 + big * 0.08;
+      if (a.distTo(this.player) > 45) continue;
+      this.effects.burst(this.look.set(a.pos.x, heightAt(a.pos.x, a.pos.z) + 0.1, a.pos.z), 0x3a2817, me ? 6 : 4, { speed: 2.2 * big, up: 2.6 * big, size: 0.7 * big, life: 0.55, g: 11 });
+      if (me) sfx.squelch(big);
+      if (me && !this.muddy) { this.muddy = true; this.ui.toast('Lama! Você anda mais devagar, mas não fica preso.'); }
+    }
   }
 
   /** Movimento relativo à câmera, corrida e esquiva. */
@@ -95,18 +123,27 @@ export class Match {
     const s = Math.sin(this.camYaw), c = Math.cos(this.camYaw), cp = Math.cos(this.camPitch);
     const tx = p.x - c * shoulder, tz = p.z + s * shoulder, ty = p.y + height;
     this.camPos.set(tx - s * cp * this.camDist, ty + Math.sin(this.camPitch) * this.camDist, tz - c * cp * this.camDist);
-    this.camPos.y = Math.max(this.camPos.y, heightAt(this.camPos.x, this.camPos.z) + 0.45);
+    const low = this.camPos.y, floor = heightAt(this.camPos.x, this.camPos.z) + 0.45;
+    let want = Math.max(low, floor);
+    // Se um morro ou a borda da fenda ficar entre a câmera e o personagem, a câmera sobe até enxergar por cima.
+    for (const t of [0.25, 0.5, 0.75]) want = Math.max(want, ty + (heightAt(tx + (this.camPos.x - tx) * t, tz + (this.camPos.z - tz) * t) + 0.3 - ty) / t);
+    want = Math.max(floor, Math.min(want, ty + this.camDist * 1.2 + fissureAt(p.x, p.z) + 1));
+    this.lift = (this.lift ?? 0) + (want - low - (this.lift ?? 0)) * Math.min(1, dt * 7);
+    this.camPos.y = Math.max(floor, low + this.lift);
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const j = this.shake * 0.18;
     this.camera.position.copy(this.camPos).add(this.look.set((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0));
-    this.camera.lookAt(this.look.set(tx + s * 8 * cp, ty - Math.sin(this.camPitch) * 8, tz + c * 8 * cp));
+    const [qx, qy, qr] = this.quake.sway(), far = Math.min(2.5, 0.7 + this.camDist * 0.12); // bichos grandes têm câmera longe: treme mais para parecer igual
+    this.camera.position.x -= c * qx * far; this.camera.position.z += s * qx * far; this.camera.position.y += qy * far;
+    this.camera.lookAt(this.look.set(tx + s * 8 * cp - c * qx * 0.4, ty - Math.sin(this.camPitch) * 8 - qy * 0.5, tz + c * 8 * cp + s * qx * 0.4));
+    this.camera.rotateZ(qr);
   }
 
   /** O jogador está vendo este personagem: na tela, perto e sem tronco na frente. */
   sees(a) {
     if (this.player.dead || a.dead || a.distTo(this.player) > WHISTLE.range) return false;
     const v = this.look.set(a.pos.x, a.pos.y + a.height * 0.55, a.pos.z).project(this.camera);
-    return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && !this.world.blocked(this.player.pos, a.pos);
+    return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && !this.world.blocked(this.player.pos, a.pos, this.player.height, a.height);
   }
 
   /** Continuação do apito depois de uma pausa. */
@@ -123,6 +160,7 @@ export class Match {
 
   dispose() {
     for (const a of this.actors()) a.dispose();
+    this.quake.dispose();
     this.lamps.dispose(); this.darts.dispose(); this.effects.dispose(); this.weather.dispose(); this.world.dispose();
   }
 }

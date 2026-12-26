@@ -1,8 +1,8 @@
 // Personagens: vida, movimento, esquiva e sono.
 import * as THREE from '../vendor/three.module.js';
-import { STAGES, STAMINA, HUMAN, ADULT_STAGE } from './config.js';
+import { MUD, STAGES, STAMINA, HUMAN, ADULT_STAGE } from './config.js';
 import { clamp, stageIndexAt, scaleAt, heightAtAge } from './rules.js';
-import { heightAt } from './world.js';
+import { heightAt, mudAt, slopeAt, paceAt, fissureAt } from './terrain.js';
 import { buildHuman } from './models.js';
 import { buildDino } from './dinos.js';
 
@@ -24,6 +24,10 @@ class Actor {
     this.deadFor = 0;
     this.bump = false;
     this.sizeScale = 1;
+    this.mud = 0; // 0 em terra firme, 1 no meio da lama
+    this.sunk = 0; // quanto já afundou; parado afunda mais, mas sempre dá para sair
+    this.pitch = this.roll = 0; // corpo acompanha a ladeira
+    model.root.rotation.order = 'YXZ';
     scene.add(model.root);
     this.sync();
   }
@@ -40,10 +44,14 @@ class Actor {
 
   /** Direção (não precisa estar normalizada) e velocidade desejadas. */
   move(dx, dz, speed, dt, world) {
-    if (this.dead) { this.vel.set(0, 0, 0); return; }
-    const len = Math.hypot(dx, dz);
+    if (this.dead) { this.vel.set(0, 0, 0); this.pos.y = this.ground(); return; }
+    const len = Math.hypot(dx, dz), v = Math.hypot(this.vel.x, this.vel.z);
+    const pace = len > 0.05 || v > 0.05 ? paceAt(this.pos.x, this.pos.z, len > 0.05 ? dx : this.vel.x, len > 0.05 ? dz : this.vel.z) : 1;
+    speed *= pace;
     if (this.dodgeT > 0) {
       this.dodgeT -= dt;
+      const top = this.runSpeed * 2.3 * pace; // a esquiva também perde força na lama
+      if (v > top) this.vel.multiplyScalar(top / v);
     } else {
       const k = 1 - Math.exp(-dt * 9), s = len > 0.05 ? speed / len : 0;
       this.vel.x += (dx * s - this.vel.x) * k;
@@ -52,9 +60,14 @@ class Actor {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     this.bump = world.collide(this.pos, Math.min(this.radius, 1.1));
-    this.pos.y = heightAt(this.pos.x, this.pos.z);
+    this.mud = mudAt(this.pos.x, this.pos.z);
+    this.sunk += (this.mud * (this.moving ? 0.6 : 1) - this.sunk) * (1 - Math.exp(-dt * (this.mud > this.sunk ? 1.6 : 4)));
+    this.pos.y = this.ground() - this.sunk * Math.min(MUD.deepest, this.height * MUD.sink);
     if (!this.lockYaw && len > 0.05) this.turnTo(Math.atan2(dx, dz), dt, 9);
   }
+
+  /** Altura do chão; os muito compridos passam por cima da fenda em vez de caber nela. */
+  ground() { return heightAt(this.pos.x, this.pos.z) + fissureAt(this.pos.x, this.pos.z) * clamp(((this.bodyLength ?? 0) - 4) / 10, 0, 0.8); }
 
   turnTo(yaw, dt, rate) { this.yaw += angleDelta(this.yaw, yaw) * (1 - Math.exp(-dt * rate)); }
 
@@ -83,14 +96,24 @@ class Actor {
     this.sinceHit += dt;
     if (this.dead) { this.deadFor += dt; this.sleep = clamp(this.deadFor / 0.7, 0, 1); }
     const speed = Math.hypot(this.vel.x, this.vel.z) / this.runSpeed;
+    this.lean(dt);
     this.model.animate(dt, speed, this.sleep);
     this.model.mat.emissive.setHex(this.sinceHit < 0.14 ? 0x774466 : 0);
     this.sync();
   }
 
+  /** Inclina o corpo conforme o chão sob ele; a sombra de contato sempre encosta no chão. */
+  lean(dt) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), [sx, sz] = slopeAt(this.pos.x, this.pos.z, Math.max(0.5, (this.bodyLength ?? 0) * 0.2));
+    const tip = (v) => clamp(Math.atan(v), -0.6, 0.6), along = tip(sx * s + sz * c), across = tip(sx * c - sz * s), hold = this.uphill ?? 0, k = 1 - Math.exp(-dt * 8);
+    this.pitch += (-along * hold - this.pitch) * k;
+    this.roll += (across * hold * 0.8 - this.roll) * k;
+    this.model.root.userData.blob?.rotation.set(-along - this.pitch, 0, across - this.roll);
+  }
+
   sync() {
     this.model.root.position.copy(this.pos);
-    this.model.root.rotation.y = this.yaw;
+    this.model.root.rotation.set(this.pitch, this.yaw, this.roll);
     this.model.root.scale.setScalar(this.sizeScale);
   }
 
@@ -102,6 +125,7 @@ export class Dino extends Actor {
     super(scene, buildDino(spec), pos);
     this.spec = spec;
     this.kind = 'dino';
+    this.uphill = spec.quad ? 1 : 0.6; // bípedes compensam parte da ladeira com as pernas
     this.hpBase = hpBase; // modo humano: vida total do adulto
     this.setAge(age);
   }

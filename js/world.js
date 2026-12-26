@@ -1,26 +1,39 @@
 // Floresta: terreno, grama, palmeiras, arbustos, pedras e colisão.
 import * as THREE from '../vendor/three.module.js';
-import { WORLD_RADIUS } from './config.js';
-import { clamp } from './rules.js';
+import { WORLD_RADIUS, QUAKE } from './config.js';
+import { clamp, lerp } from './rules.js';
 import * as T from './textures.js';
+import { heightAt, fissureAt, setFissure, mudAt, dirtAt, slopeAt, hillBetween } from './terrain.js';
 
-export function heightAt(x, z) {
-  const r = Math.hypot(x, z);
-  const hills = Math.sin(x * 0.045) * 1.3 + Math.cos(z * 0.052 + 1) * 1.2 + Math.sin((x + z) * 0.09) * 0.45;
-  const edge = Math.max(0, r - WORLD_RADIUS + 4);
-  return hills + edge * edge * 0.045; // encostas fecham o mapa
-}
-/** 0 na grama, 1 no meio da trilha de terra. */
-const dirtAt = (x, z) => 1 - clamp((Math.abs(Math.sin(x * 0.035 + Math.cos(z * 0.03) * 1.6)) - 0.05) / 0.13, 0, 1);
+export { heightAt };
 
-// As mesmas fórmulas na placa de vídeo, usadas pela grama.
-const GROUND_GLSL = `
-  float groundY(vec2 p) {
-    float e = max(0.0, length(p) - ${(WORLD_RADIUS - 4).toFixed(1)});
-    return sin(p.x * 0.045) * 1.3 + cos(p.y * 0.052 + 1.0) * 1.2 + sin((p.x + p.y) * 0.09) * 0.45 + e * e * 0.045;
+const FIELD = (WORLD_RADIUS + 45) * 2; // lado do terreno, em metros
+let field = null;
+/** Terreno em textura, para a placa de vídeo: R altura, G trilha, B lama, A rocha exposta nas encostas. */
+function fieldTex() {
+  if (field) return field;
+  const S = 512, H = new Float32Array(S * S), d = new Uint16Array(S * S * 4), at = (i) => ((i + 0.5) / S - 0.5) * FIELD, half = THREE.DataUtils.toHalfFloat, step = FIELD / S;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) H[j * S + i] = heightAt(at(i), at(j));
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const h = (a, b) => H[clamp(b, 0, S - 1) * S + clamp(a, 0, S - 1)], x = at(i), z = at(j), k = (j * S + i) * 4;
+    const slope = Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) / (2 * step);
+    d[k] = half(H[j * S + i]); d[k + 1] = half(dirtAt(x, z)); d[k + 2] = half(mudAt(x, z)); d[k + 3] = half(clamp((slope - 0.55) / 0.3, 0, 1));
   }
-  float dirtAt(vec2 p) { return 1.0 - clamp((abs(sin(p.x * 0.035 + cos(p.y * 0.03) * 1.6)) - 0.05) / 0.13, 0.0, 1.0); }
-`;
+  field = new THREE.DataTexture(d, S, S, THREE.RGBAFormat, THREE.HalfFloatType);
+  field.minFilter = field.magFilter = THREE.LinearFilter;
+  field.needsUpdate = true;
+  return field;
+}
+const FIELD_GLSL = `uniform sampler2D uField; vec4 fieldAt(vec2 p) { return texture2D(uField, p / ${FIELD.toFixed(1)} + 0.5); }
+  uniform vec3 uCrack[${QUAKE.nodes}]; uniform float uOpen;
+  float crackGap(vec2 p) { // distância até a borda da fenda; negativa dentro
+    float m = 1e3;
+    if (uOpen > 0.0) for (int i = 0; i < ${QUAKE.nodes - 1}; i++) {
+      vec2 a = uCrack[i].xy, d = uCrack[i + 1].xy - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0);
+      m = min(m, distance(p, a + d * t) - mix(uCrack[i].z, uCrack[i + 1].z, t) * uOpen);
+    }
+    return m;
+  }`;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -113,9 +126,11 @@ export class World {
   constructor(scene, clearing = 9) {
     this.clearing = clearing;
     this.group = new THREE.Group();
+    setFissure(null); // terreno inteiro de novo
     this.solids = []; // {x, z, r}
+    this.plants = []; // tudo o que a fenda pode engolir
     this.bushes = [];
-    this.uniforms = { uTime: { value: 0 }, uWind: { value: 0.3 }, uNear: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uTall: { value: 1 }, uHalf: { value: new THREE.Vector2(1, 1) } };
+    this.uniforms = { uTime: { value: 0 }, uWind: { value: 0.3 }, uNear: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uTall: { value: 1 }, uHalf: { value: new THREE.Vector2(1, 1) }, uOpen: { value: 0 }, uCrack: { value: Array.from({ length: QUAKE.nodes }, () => new THREE.Vector3()) } };
     this.#terrain();
     this.#plants();
     this.#grass();
@@ -123,17 +138,16 @@ export class World {
   }
 
   #terrain() {
-    const size = (WORLD_RADIUS + 45) * 2, N = 130;
-    const geo = new THREE.PlaneGeometry(size, size, N, N).rotateX(-Math.PI / 2);
-    const p = geo.attributes.position, dirt = new Float32Array(p.count), tint = new Float32Array(p.count * 3);
+    const N = 220, geo = new THREE.PlaneGeometry(2, 2, N, N).rotateX(-Math.PI / 2), near = (WORLD_RADIUS + 5) / 0.9;
+    // Malha fina onde se joga e larga na mata do limite
+    const spread = (v) => (Math.abs(v) < 0.9 ? v * near : Math.sign(v) * lerp(near * 0.9, FIELD / 2, (Math.abs(v) - 0.9) / 0.1));
+    const p = geo.attributes.position, tint = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i);
-      p.setY(i, heightAt(x, z));
-      dirt[i] = dirtAt(x, z);
+      const x = spread(p.getX(i)), z = spread(p.getZ(i));
+      p.setXYZ(i, x, heightAt(x, z), z);
       const n = Math.sin(x * 0.13 + Math.sin(z * 0.11) * 2) * 0.5 + 0.5, m = Math.sin(x * 0.041 - z * 0.057) * 0.5 + 0.5;
       tint.set([0.82 + n * 0.3 + m * 0.12, 0.84 + n * 0.24, 0.8 + n * 0.14], i * 3);
     }
-    geo.setAttribute('aDirt', new THREE.BufferAttribute(dirt, 1));
     geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
     geo.computeVertexNormals();
     const uv = geo.attributes.uv;
@@ -141,13 +155,33 @@ export class World {
     const m = this.ground = new THREE.MeshStandardMaterial({ map: T.grassTex(), normalMap: T.groundNormal(), normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true, roughness: 1 });
     m.onBeforeCompile = (s) => {
       s.uniforms.uDirt = { value: T.dirtTex() };
-      s.vertexShader = 'attribute float aDirt; varying float vDirt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirt = aDirt;');
+      s.uniforms.uRock = { value: T.rockTex() }; s.uniforms.uField = { value: fieldTex() }; Object.assign(s.uniforms, { uTime: this.uniforms.uTime, uOpen: this.uniforms.uOpen, uCrack: this.uniforms.uCrack });
       // Duas escalas da mesma textura escondem a repetição.
-      s.fragmentShader = 'uniform sampler2D uDirt; varying float vDirt;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+      s.fragmentShader = `uniform sampler2D uDirt, uRock; uniform float uTime;\n${FIELD_GLSL}\n` + s.fragmentShader.replace('#include <map_fragment>', `
         vec3 g1 = texture2D(map, vMapUv).rgb, g2 = texture2D(map, vMapUv.yx * 0.23 + 0.37).rgb;
         vec3 d1 = texture2D(uDirt, vMapUv * 0.8).rgb;
-        float edge = smoothstep(0.3, 0.7, vDirt + (g1.g - 0.12) * 1.6);
-        diffuseColor.rgb *= mix(mix(g1, g2, 0.45) * 1.25, d1, edge);`);
+        vec2 spot = vMapUv * 5.0; vec4 land = fieldAt(spot);
+        float edge = smoothstep(0.3, 0.7, land.g + (g1.g - 0.12) * 1.6);
+        vec3 ground = mix(mix(g1, g2, 0.45) * 1.25, d1, edge);
+        // Encosta: rocha e terra aparecem onde a grama não segura
+        vec3 r1 = texture2D(uRock, vMapUv * 0.9).rgb * vec3(0.95, 0.82, 0.68);
+        ground = mix(ground, mix(r1, d1, 0.35), smoothstep(0.25, 0.75, land.a + (0.3 - g2.g) * 0.8));
+        float gap = crackGap(spot);
+        if (gap < -0.12) discard; // aqui quem aparece são as paredes da fenda
+        ground = mix(ground, d1 * 0.8, smoothstep(1.7, 0.4, gap + g2.g * 2.0)); // terra revirada na borda
+        // Lama: borda de terra úmida e, no meio, barro líquido
+        float wetRim = smoothstep(0.02, 0.4, land.b + (d1.g - 0.12) * 0.5), mud = smoothstep(0.42, 0.72, land.b + (d1.g - 0.12) * 0.6);
+        ground = mix(ground, d1 * vec3(0.42, 0.36, 0.3), wetRim);
+        ground = mix(ground, vec3(0.085, 0.052, 0.027) * (0.45 + texture2D(uDirt, vMapUv * 0.35).g * 3.4), mud);
+        diffuseColor.rgb *= ground;`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.75, wetRim), 0.42, mud);')
+        .replace('#include <normal_fragment_maps>', `vec3 smoothN = normal;
+        #include <normal_fragment_maps>
+        vec2 lap = vec2(sin(spot.x * 1.9 + uTime * 0.5 + sin(spot.y * 1.3)), cos(spot.y * 2.1 - uTime * 0.4 + sin(spot.x * 1.1))) * 0.035;
+        normal = normalize(mix(normal, normalize(smoothN + (viewMatrix * vec4(lap.x, 0.0, lap.y, 0.0)).xyz), mud * 0.9));`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // O barro reflete a claridade do céu quando visto de lado
+        reflectedLight.indirectSpecular += irradiance * mud * 0.045 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0);`);
     };
     const mesh = new THREE.Mesh(geo, m);
     mesh.receiveShadow = true;
@@ -188,11 +222,13 @@ export class World {
       if (r < clear) continue;
       if (gap && placed.some((o) => Math.hypot(o.x - x, o.z - z) < gap)) continue;
       if (gap && this.solids.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.4)) continue;
+      const steep = Math.hypot(...slopeAt(x, z));
+      if (mudAt(x, z) > 0.01 || (steep > 0.7 && r < WORLD_RADIUS)) continue; // nada cresce na lama nem no barranco
       const k = rand(min, max);
-      m.compose(v.set(x, heightAt(x, z) - sink * k, z), q.setFromEuler(e.set(rand(-tilt, tilt), Math.random() * 6.283, rand(-tilt, tilt))), s.set(k, k * rand(0.9, 1.1), k));
+      m.compose(v.set(x, heightAt(x, z) - (sink + Math.min(steep, 0.7) * 0.4) * k, z), q.setFromEuler(e.set(rand(-tilt, tilt), Math.random() * 6.283, rand(-tilt, tilt))), s.set(k, k * rand(0.9, 1.1), k));
       c.setHSL(0.17 + Math.random() * 0.1, 0.22, rand(0.72, 0.95));
       for (const mesh of meshes) { mesh.setMatrixAt(placed.length, m); mesh.setColorAt(placed.length, c); }
-      placed.push({ x, z, r: solid * k, k });
+      placed.push({ x, z, r: solid * k, k, meshes, i: placed.length, tall: parts.length > 1 });
     }
     for (const mesh of meshes) {
       mesh.count = placed.length;
@@ -202,6 +238,7 @@ export class World {
       this.group.add(mesh);
     }
     if (solid) this.solids.push(...placed);
+    this.plants.push(...placed);
     return placed;
   }
 
@@ -237,17 +274,19 @@ export class World {
     g.instanceCount = MAX;
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = `attribute vec4 aSeed; uniform float uTime, uWind, uTall; uniform vec2 uCenter; varying vec3 vTint;\n${GROUND_GLSL}\n` + s.vertexShader.replace('#include <begin_vertex>', `
+      Object.assign(s.uniforms, this.uniforms, { uField: { value: fieldTex() } });
+      s.vertexShader = `attribute vec4 aSeed; uniform float uTime, uWind, uTall; uniform vec2 uCenter; varying vec3 vTint;\n${FIELD_GLSL}\n` + s.vertexShader.replace('#include <begin_vertex>', `
         vec2 w = mod(aSeed.xy - uCenter + ${R.toFixed(1)}, ${(R * 2).toFixed(1)}) - ${R.toFixed(1)} + uCenter;
+        vec4 land = fieldAt(w);
         float far = 1.0 - smoothstep(${(R * 0.6).toFixed(1)}, ${R.toFixed(1)}, distance(w, uCenter));
-        float size = far * (1.0 - dirtAt(w) * 0.95) * (0.45 + aSeed.z * 0.75) * mix(uTall, 1.0, smoothstep(1.0, 7.0, distance(w, uCenter)));
+        float size = far * (1.0 - land.g * 0.95) * (1.0 - smoothstep(0.0, 0.25, land.b)) * (1.0 - land.a * 0.85) * (0.45 + aSeed.z * 0.75) * mix(uTall, 1.0, smoothstep(1.0, 7.0, distance(w, uCenter)));
         float ca = cos(aSeed.w * 6.283), sa = sin(aSeed.w * 6.283);
         vec3 transformed = vec3(position.x * ca - position.z * sa, position.y * 0.42 * size, position.x * sa + position.z * ca);
         transformed.xz *= 0.6 + size * 0.5;
         float sway = position.y * position.y * uWind * 0.16;
         transformed.x += sin(uTime * 2.2 + w.x * 0.5 + w.y * 0.3) * sway; transformed.z += cos(uTime * 1.8 + w.y * 0.6) * sway;
-        transformed += vec3(w.x, groundY(w) - 0.02, w.y);
+        transformed *= step(0.35, crackGap(w)); // a fenda engole o tufo inteiro
+        transformed += vec3(w.x, land.r - 0.02, w.y);
         vTint = mix(vec3(0.055, 0.075, 0.022), mix(vec3(0.17, 0.215, 0.06), vec3(0.27, 0.25, 0.10), aSeed.w * aSeed.w), position.y);`);
       s.fragmentShader = 'varying vec3 vTint;\n' + s.fragmentShader
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')
@@ -258,6 +297,11 @@ export class World {
     this.grass.receiveShadow = true;
     this.group.add(this.grass);
   }
+
+  /** Uma planta ou pedra caiu na fenda: deixa de bloquear e de esconder. */
+  uproot(p) { this.solids = this.solids.filter((o) => o !== p); this.bushes = this.bushes.filter((o) => o !== p); }
+
+  setCrack(nodes, open) { this.uniforms.uOpen.value = open; nodes.forEach((n, i) => this.uniforms.uCrack.value[i].set(n.x, n.z, n.w)); }
 
   setGrass(amount) { this.grass.geometry.instanceCount = Math.floor(this.maxGrass * amount); this.grass.visible = amount > 0; }
 
@@ -282,10 +326,10 @@ export class World {
     return this.bushes.some((b) => (b.x - pos.x) ** 2 + (b.z - pos.z) ** 2 < (1.75 * b.k) ** 2);
   }
 
-  /** Há tronco ou pedra entre dois pontos? */
-  blocked(a, b) {
+  /** Há tronco, pedra ou morro entre dois pontos? ha e hb: altura de quem olha e de quem é visto. */
+  blocked(a, b, ha = 1.6, hb = 1.6) {
     const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
-    return this.solids.some((o) => {
+    return hillBetween(a, b, Math.max(0.5, ha * 0.9), Math.max(0.5, hb * 0.9)) || this.solids.some((o) => {
       const t = ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2;
       if (t < 0.04 || t > 0.96) return false;
       return (a.x + dx * t - o.x) ** 2 + (a.z + dz * t - o.z) ** 2 < (o.r * 0.9) ** 2;
@@ -303,7 +347,7 @@ export class World {
       const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (WORLD_RADIUS - 8);
       p.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       const d = from ? Math.hypot(p.x - from.x, p.z - from.z) : minDist;
-      if (d >= minDist && d <= maxDist) break;
+      if (d >= minDist && d <= maxDist && mudAt(p.x, p.z) < 0.01 && !fissureAt(p.x, p.z)) break;
     }
     this.collide(p, 1);
     p.y = heightAt(p.x, p.z);

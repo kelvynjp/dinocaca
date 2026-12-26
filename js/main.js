@@ -228,6 +228,7 @@ function loop(now) {
   last = now;
   measure(real);
   audio.sfx.rain(state === 'play' && match ? match.weather.rain : 0);
+  audio.sfx.quake(state === 'play' && match ? match.quake.power : 0);
   if (stage) { stageFrame(Math.min(real, 0.05)); return; }
   if (!match) return;
   if (state === 'play') {
@@ -250,7 +251,7 @@ function loop(now) {
 }
 
 // Com a aba escondida o laço para; o som da chuva precisa parar junto.
-document.addEventListener('visibilitychange', () => { if (document.hidden) audio.sfx.rain(0); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { audio.sfx.rain(0); audio.sfx.quake(0); } });
 
 ui.show('');
 ui.loading(true);

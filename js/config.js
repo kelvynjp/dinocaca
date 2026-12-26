@@ -52,6 +52,15 @@ export const DINOS = [
     color: 0x6b6a61, belly: 0xa39d8b, stripe: 0x3c3c38, blurb: 'Um gigante de 22 metros. Varre os caçadores com a cauda.' },
 ];
 
+// Terreno. slow: velocidade que resta no meio da lama; sink: quanto afunda (fração da altura, até `deepest` metros).
+// Ninguém fica preso: a lama nunca reduz abaixo de `slow`. Subir ladeira cansa; descer ajuda um pouco.
+export const MUD = { slow: 0.4, sink: 0.16, deepest: 0.55 };
+export const SLOPE = { up: 0.5, down: 0.18, min: 0.5 };
+
+// Terremoto: `chance` de acontecer em cada partida; `start` é a faixa de segundos em que pode começar.
+// A fenda (meia largura, profundidade e comprimento em metros) sempre tem paredes que dá para subir.
+export const QUAKE = { chance: 0.4, seconds: 30, start: [45, 250], width: 3.4, depth: 3.4, length: 72, nodes: 11 };
+
 export const HOMING_SECONDS = 3;
 export const WEAPONS = [
   { id: 'basico', name: 'Dardo básico', price: 0, damage: 10, cooldown: 0.9, speed: 34, homing: false, color: 0xffd166, blurb: 'Simples e confiável.' },

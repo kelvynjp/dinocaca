@@ -88,7 +88,7 @@ export class HumanMode extends Match {
       v.set(a.pos.x, a.pos.y + a.height * 0.55, a.pos.z).sub(this.camera.position);
       // Dinossauros próximos ocupam mais a tela, então contam como mais centrais.
       const ang = Math.max(0, dir.angleTo(v) - Math.atan(a.radius / v.length()));
-      if (ang < ba && !this.world.blocked(this.player.pos, a.pos)) { ba = ang; best = a; }
+      if (ang < ba && !this.world.blocked(this.player.pos, a.pos, this.player.height, a.height)) { ba = ang; best = a; }
     }
     return best;
   }

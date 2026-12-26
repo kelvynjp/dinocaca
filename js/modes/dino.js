@@ -72,6 +72,7 @@ export class DinoMode extends Match {
     }
     this.meats = this.meats.filter((m) => {
       m.left -= dt;
+      m.model.root.position.y = heightAt(m.pos.x, m.pos.z);
       const eaten = !p.dead && !this.over && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < p.radius + 0.9;
       if (eaten) this.#eat(m);
       if (!eaten && m.left > 0) return true;

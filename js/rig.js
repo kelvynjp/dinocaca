@@ -105,6 +105,7 @@ export function addBlob(root, sx, sz) {
   const s = new THREE.Mesh(blobGeo, blobMat);
   s.scale.set(sx, 1, sz);
   s.position.y = 0.04;
+  root.userData.blob = s;
   root.add(s);
 }
 

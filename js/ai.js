@@ -38,7 +38,7 @@ export class HunterBrain {
     const to = Math.atan2(prey.pos.x - this.a.pos.x, prey.pos.z - this.a.pos.z);
     const off = Math.abs(Math.atan2(Math.sin(to - this.a.yaw), Math.cos(to - this.a.yaw)));
     if (off > lerp(1.15, 0.5, night) && d > 7 && this.state !== 'caça') return false;
-    return !world.blocked(this.a.pos, prey.pos);
+    return !world.blocked(this.a.pos, prey.pos, this.a.height, prey.height);
   }
 
   update(dt, g) {
@@ -114,11 +114,11 @@ export class PreyBrain {
     let foe = null, fd = 1e9;
     for (const h of humans) if (!h.dead && a.distTo(h) < fd) { fd = a.distTo(h); foe = h; }
     const adult = canAttack(a.stage), rally = adult && g.pack ? g.pack.target : null;
-    this.foeSight.update(dt, !g.pack && adult && !!foe && fd < 32 && !world.blocked(a.pos, foe.pos));
+    this.foeSight.update(dt, !g.pack && adult && !!foe && fd < 32 && !world.blocked(a.pos, foe.pos, a.height, foe.height));
     if (this.foeSight.ready) { this.foeSight.reset(); g.gather(a, foe); }
     if (rally) { foe = rally; fd = a.distTo(rally); this.alert = 1; }
     if (a.sinceHit < 0.1) this.alert = 6;
-    if (foe && fd < 17 && !world.blocked(a.pos, foe.pos)) this.alert = Math.max(this.alert, 2.5);
+    if (foe && fd < 17 && !world.blocked(a.pos, foe.pos, a.height, foe.height)) this.alert = Math.max(this.alert, 2.5);
     this.alert -= dt;
     a.stamina = Math.min(100, a.stamina + dt * 10);
 
@@ -193,7 +193,7 @@ export class AllyBrain {
     a.lockYaw = false;
     if (t && !far) {
       const dx = t.pos.x - a.pos.x, dz = t.pos.z - a.pos.z;
-      const clear = !world.blocked(a.pos, t.pos);
+      const clear = !world.blocked(a.pos, t.pos, a.height, t.height);
       if (td < 7 + t.radius && canAttack(t.stage)) steer(this, a, -dx, -dz, a.runSpeed * 1.05, dt, world);
       else if (td > 14 || !clear) steer(this, a, dx, dz, a.runSpeed, dt, world);
       else steer(this, a, -dz * this.strafe, dx * this.strafe, a.runSpeed * 0.35, dt, world);

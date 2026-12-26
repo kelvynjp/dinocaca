@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DINOS, WEAPONS, STAGES } from '../js/config.js';
 import * as R from '../js/rules.js';
+import * as T from '../js/terrain.js';
+import { MUD, QUAKE } from '../js/config.js';
 import { parseSave, defaults } from '../js/save.js';
 
 const dino = (id) => DINOS.find((d) => d.id === id);
@@ -171,4 +173,49 @@ test('derrotado perde o XP da partida, nos dois modos', () => {
   s.kill();
   assert.equal(s.payout(true), 0);
   assert.equal(s.payout(false), 500);
+});
+
+test('lama deixa lento, mas nunca prende', () => {
+  for (const [x, z] of T.PUDDLES) {
+    assert.ok(T.mudAt(x, z) > 0.99, 'o meio é lama');
+    for (let a = 0; a < 6.28; a += 0.4) {
+      const p = T.paceAt(x, z, Math.cos(a), Math.sin(a));
+      assert.ok(p < 0.5 && p > MUD.slow * 0.9, `ritmo ${p}`);
+    }
+  }
+  assert.equal(T.mudAt(0, 0), 0);
+  // de qualquer ponto, o mais lento dos humanos sai da maior poça em poucos segundos
+  assert.ok(Math.max(...T.PUDDLES.map((p) => p[2])) * 1.25 / (6 * MUD.slow) < 4);
+});
+
+test('morros: subir é mais lento que descer, poças ficam fora deles e o centro é plano', () => {
+  for (const [x, z, r, h] of T.HILLS) {
+    assert.ok(T.heightAt(x, z) > h - 3.1, 'há um morro');
+    assert.ok(T.paceAt(x + r * 0.55, z, -1, 0) < T.paceAt(x + r * 0.55, z, 1, 0));
+    for (const [px, pz, pr] of T.PUDDLES) assert.ok(Math.hypot(px - x, pz - z) > r + pr * 0.6, `poça ${px},${pz} no morro ${x},${z}`);
+  }
+  for (let a = 0; a < 6.28; a += 0.3) assert.ok(Math.hypot(...T.slopeAt(Math.cos(a) * 15, Math.sin(a) * 15)) < 0.3);
+});
+
+test('morro tapa a visão; gigantes aparecem por cima dos pequenos', () => {
+  const [x, z, r] = T.HILLS[0], a = { x: x - r, z }, b = { x: x + r, z };
+  assert.ok(T.hillBetween(a, b, 1.6, 1.6));
+  assert.ok(!T.hillBetween({ x: 0, z: 0 }, { x: 8, z: 4 }, 1.6, 1.6));
+});
+
+test('fenda: abre, dá para sair de qualquer ponto e o terreno volta ao normal', () => {
+  const at = (s, n) => n[Math.floor(s)], before = T.heightAt(0, 0);
+  const nodes = Array.from({ length: QUAKE.nodes }, (_, i) => ({ x: (i / (QUAKE.nodes - 1) - 0.5) * QUAKE.length, z: i % 2 ? 2 : -2, w: QUAKE.width * Math.sqrt(Math.sin((i / (QUAKE.nodes - 1)) * Math.PI)) }));
+  T.setFissure(nodes, 1);
+  const mid = at(QUAKE.nodes / 2, nodes);
+  assert.ok(T.fissureAt(mid.x, mid.z) > QUAKE.depth * 0.95);
+  for (const n of nodes.slice(1, -1)) for (const side of [-1, 1]) {
+    let z = n.z, t = 0;
+    while (T.fissureAt(n.x, z) > 0.01 && t < 10) { z += side * 6 * T.paceAt(n.x, z, 0, side) / 30; t += 1 / 30; }
+    assert.ok(t < 3, `saiu em ${t}s`);
+  }
+  T.setFissure(null);
+  assert.equal(T.fissureAt(mid.x, mid.z), 0);
+  assert.equal(T.heightAt(0, 0), before);
+  assert.ok(QUAKE.start[1] + QUAKE.seconds <= 300, 'cabe na partida');
 });
